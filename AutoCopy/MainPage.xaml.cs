@@ -40,6 +40,7 @@ namespace AutoCopy
         private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
         private bool _isInitializingSettings = true;
         private readonly HashSet<ExceptionEntry> _observedExceptions = [];
+        private HashSet<string> _excludedExecutablePaths = new(StringComparer.OrdinalIgnoreCase);
         private readonly LocalizationService _localization;
         private readonly DispatcherTimer _processCheckTimer;
         private readonly DispatcherTimer _copyToastTimer;
@@ -189,7 +190,7 @@ namespace AutoCopy
         {
             if (enabled && _selectionCopyMonitor is null)
             {
-                _selectionCopyMonitor = new SelectionCopyMonitor(DispatcherQueue, _localization);
+                _selectionCopyMonitor = new SelectionCopyMonitor(DispatcherQueue, _localization, IsExcludedProcess);
                 _selectionCopyMonitor.CopyFailed += SelectionCopyMonitor_CopyFailed;
                 _selectionCopyMonitor.CopyCompleted += SelectionCopyMonitor_CopyCompleted;
             }
@@ -337,12 +338,36 @@ namespace AutoCopy
             }
         }
 
+        private bool IsExcludedProcess(int processId)
+        {
+            var excludedPaths = Volatile.Read(ref _excludedExecutablePaths);
+            var executablePath = TryGetExecutablePath(processId);
+            return executablePath is not null &&
+                TryNormalizePath(executablePath, out var normalizedPath) &&
+                excludedPaths.Contains(normalizedPath);
+        }
+
+        private void UpdateExcludedExecutablePaths()
+        {
+            var excludedPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var exception in Exceptions)
+            {
+                if (TryNormalizePath(exception.Path, out var normalizedPath))
+                {
+                    excludedPaths.Add(normalizedPath);
+                }
+            }
+
+            Volatile.Write(ref _excludedExecutablePaths, excludedPaths);
+        }
+
         /// <summary>
         /// RU: Подписывается на изменения добавленных моделей и отписывается от удалённых, затем обновляет статусы и файл настроек.
         /// EN: Subscribes to added models and unsubscribes removed ones, then refreshes statuses and persists the collection.
         /// </summary>
         private async void Exceptions_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
         {
+            UpdateExcludedExecutablePaths();
             var currentExceptions = Exceptions.ToHashSet();
             foreach (var removedException in _observedExceptions.Except(currentExceptions).ToArray())
             {
@@ -369,6 +394,11 @@ namespace AutoCopy
         /// </summary>
         private async void ExceptionEntry_PropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
+            if (e.PropertyName == nameof(ExceptionEntry.Path))
+            {
+                UpdateExcludedExecutablePaths();
+            }
+
             if (!_isInitializingSettings && e.PropertyName is nameof(ExceptionEntry.Name) or nameof(ExceptionEntry.Path))
             {
                 await SaveSettingsAsync();

@@ -34,6 +34,7 @@ internal sealed class SelectionCopyMonitor : IDisposable
 
     private readonly DispatcherQueue _dispatcherQueue;
     private readonly LocalizationService _localization;
+    private readonly Func<int, bool> _isExcludedProcess;
     private readonly HookProcedure _keyboardProcedure;
     private readonly HookProcedure _mouseProcedure;
     private IntPtr _keyboardHook;
@@ -46,10 +47,11 @@ internal sealed class SelectionCopyMonitor : IDisposable
     /// RU: Устанавливает клавиатурный и мышиный хуки; при частичной ошибке сразу снимает уже установленный хук.
     /// EN: Installs keyboard and mouse hooks, rolling back the first hook if installation of the second fails.
     /// </summary>
-    public SelectionCopyMonitor(DispatcherQueue dispatcherQueue, LocalizationService localization)
+    public SelectionCopyMonitor(DispatcherQueue dispatcherQueue, LocalizationService localization, Func<int, bool> isExcludedProcess)
     {
         _dispatcherQueue = dispatcherQueue;
         _localization = localization;
+        _isExcludedProcess = isExcludedProcess;
         _keyboardProcedure = KeyboardHookCallback;
         _mouseProcedure = MouseHookCallback;
 
@@ -180,12 +182,18 @@ internal sealed class SelectionCopyMonitor : IDisposable
     /// RU: Ищет TextPattern у сфокусированного элемента и его родителей; исключает окно AutoCopy и парольные поля.
     /// EN: Searches TextPattern on the focused element and its ancestors, excluding AutoCopy and password controls.
     /// </summary>
-    private static string? GetFocusedSelectionText()
+    private string? GetFocusedSelectionText()
     {
         try
         {
             var focusedElement = AutomationElement.FocusedElement;
-            if (focusedElement is null || focusedElement.Current.ProcessId == Environment.ProcessId || focusedElement.Current.IsPassword)
+            if (focusedElement is null)
+            {
+                return null;
+            }
+
+            var processId = focusedElement.Current.ProcessId;
+            if (processId == Environment.ProcessId || focusedElement.Current.IsPassword || _isExcludedProcess(processId))
             {
                 return null;
             }
