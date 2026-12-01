@@ -21,11 +21,13 @@ using Windows.System;
 namespace AutoCopy
 {
     /// <summary>
-    /// The main content page displayed inside the application window.
-    /// Add your UI logic, event handlers, and data binding here.
+    /// RU: Главная страница настроек: связывает элементы интерфейса с настройками, списком исключений и функциями копирования.
+    /// EN: The main settings page, connecting the UI to persisted preferences, exclusions, and selection-copy features.
     /// </summary>
     public sealed partial class MainPage : Page
     {
+        // RU: Храним настройки в профиле текущего пользователя, не требуя прав администратора.
+        // EN: Store preferences in the current user's local profile without requiring administrator access.
         private static readonly string SettingsDirectoryPath =
             System.IO.Path.Combine(
                 Environment.GetEnvironmentVariable("LOCALAPPDATA")
@@ -33,6 +35,8 @@ namespace AutoCopy
                 "AutoCopy");
         private static readonly string SettingsFilePath =
             System.IO.Path.Combine(SettingsDirectoryPath, "settings.json");
+        // RU: Форматирование с отступами упрощает ручную диагностику JSON-файла.
+        // EN: Indented JSON is easier to inspect and diagnose manually.
         private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
         private bool _isInitializingSettings = true;
         private readonly HashSet<ExceptionEntry> _observedExceptions = [];
@@ -52,6 +56,10 @@ namespace AutoCopy
 
         public ObservableCollection<ExceptionEntry> Exceptions { get; } = [];
 
+        /// <summary>
+        /// RU: Инициализирует страницу, загружает настройки и подключает таймеры и обработчики жизненного цикла.
+        /// EN: Initializes the page, loads preferences, and wires its timers and lifecycle handlers.
+        /// </summary>
         public MainPage()
         {
             InitializeComponent();
@@ -66,11 +74,19 @@ namespace AutoCopy
             Unloaded += MainPage_Unloaded;
         }
 
+        /// <summary>
+        /// RU: Обновляет индикаторы процессов по периодическому таймеру.
+        /// EN: Refreshes process status indicators on each timer tick.
+        /// </summary>
         private async void ProcessCheckTimer_Tick(object? sender, object e)
         {
             await RefreshProcessStatusesAsync();
         }
 
+        /// <summary>
+        /// RU: Останавливает фоновые задачи и освобождает глобальные хуки при выгрузке страницы.
+        /// EN: Stops background timers and releases global hooks when the page is unloaded.
+        /// </summary>
         private void MainPage_Unloaded(object sender, RoutedEventArgs e)
         {
             _processCheckTimer.Stop();
@@ -80,12 +96,20 @@ namespace AutoCopy
             _selectionCopyMonitor = null;
         }
 
+        /// <summary>
+        /// RU: Закрывает уведомление после установленного времени показа.
+        /// EN: Closes the toast when its display interval elapses.
+        /// </summary>
         private void CopyToastTimer_Tick(object? sender, object e)
         {
             _copyToastTimer.Stop();
             CloseCopyToast();
         }
 
+        /// <summary>
+        /// RU: Закрывает окно подсказки полностью, чтобы оно не оставалось скрытым в фоне.
+        /// EN: Closes the toast window completely so it cannot remain hidden in the background.
+        /// </summary>
         private void CloseCopyToast()
         {
             if (_copyToastWindow is null)
@@ -97,6 +121,10 @@ namespace AutoCopy
             _copyToastWindow = null;
         }
 
+        /// <summary>
+        /// RU: Включает или выключает монитор выделения; при ошибке установки хука возвращает переключатель в выключенное состояние.
+        /// EN: Enables or disables selection monitoring; if hook installation fails, resets the toggle to off.
+        /// </summary>
         private async void SelectionCopyToggle_Toggled(object sender, RoutedEventArgs e)
         {
             if (_isInitializingSettings || _isChangingSelectionCopyToggle)
@@ -119,6 +147,10 @@ namespace AutoCopy
             await SaveSettingsAsync();
         }
 
+        /// <summary>
+        /// RU: Создаёт монитор глобальных ввода-событий при включении функции и снимает хуки при выключении.
+        /// EN: Installs the global input monitor when enabled and unhooks it when the feature is disabled.
+        /// </summary>
         private void UpdateSelectionCopyMonitor(bool enabled)
         {
             if (enabled && _selectionCopyMonitor is null)
@@ -136,11 +168,19 @@ namespace AutoCopy
             }
         }
 
+        /// <summary>
+        /// RU: Передаёт ошибку записи в буфер обмена в стандартный диалог приложения.
+        /// EN: Routes clipboard-copy failures to the application's standard error dialog.
+        /// </summary>
         private async void SelectionCopyMonitor_CopyFailed(string message)
         {
             await ShowSettingsErrorAsync(message);
         }
 
+        /// <summary>
+        /// RU: Выполняет дополнительные действия после копирования: звук и необязательную подсказку у курсора.
+        /// EN: Runs post-copy feedback: an optional sound and a toast positioned near the cursor.
+        /// </summary>
         private async void SelectionCopyMonitor_CopyCompleted()
         {
             if (SoundToggle.IsOn)
@@ -167,6 +207,10 @@ namespace AutoCopy
             }
         }
 
+        /// <summary>
+        /// RU: Сверяет пути исключений с запущенными процессами; флаг предотвращает параллельные проверки.
+        /// EN: Matches exclusion paths against running processes; the guard prevents overlapping scans.
+        /// </summary>
         private async Task RefreshProcessStatusesAsync()
         {
             if (_isProcessCheckRunning)
@@ -189,6 +233,10 @@ namespace AutoCopy
             }
         }
 
+        /// <summary>
+        /// RU: Собирает нормализованные пути исполняемых файлов; сравнение без учёта регистра соответствует Windows.
+        /// EN: Collects normalized executable paths using case-insensitive comparison, as expected on Windows.
+        /// </summary>
         private static HashSet<string> GetRunningExecutablePaths()
         {
             var runningPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -207,6 +255,10 @@ namespace AutoCopy
             return runningPaths;
         }
 
+        /// <summary>
+        /// RU: Получает полный путь процесса через ограниченный дескриптор, не открывая его для изменения.
+        /// EN: Reads a process image path through a limited-information handle without requesting write access.
+        /// </summary>
         private static string? TryGetExecutablePath(int processId)
         {
             using var processHandle = OpenProcess(0x1000, false, (uint)processId);
@@ -233,6 +285,10 @@ namespace AutoCopy
             StringBuilder executablePath,
             ref uint pathLength);
 
+        /// <summary>
+        /// RU: Приводит путь к абсолютному виду; некорректный путь возвращает false, а не прерывает общий обход.
+        /// EN: Converts a path to an absolute form; invalid paths return false instead of aborting the whole scan.
+        /// </summary>
         private static bool TryNormalizePath(string path, out string normalizedPath)
         {
             try
@@ -247,6 +303,10 @@ namespace AutoCopy
             }
         }
 
+        /// <summary>
+        /// RU: Подписывается на изменения добавленных моделей и отписывается от удалённых, затем обновляет статусы и файл настроек.
+        /// EN: Subscribes to added models and unsubscribes removed ones, then refreshes statuses and persists the collection.
+        /// </summary>
         private async void Exceptions_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
         {
             var currentExceptions = Exceptions.ToHashSet();
@@ -269,6 +329,10 @@ namespace AutoCopy
             }
         }
 
+        /// <summary>
+        /// RU: Сохраняет изменения пользовательского имени или пути; статус активности в файл настроек не записывается.
+        /// EN: Persists user-edited names and paths; the transient active-process status is not stored.
+        /// </summary>
         private async void ExceptionEntry_PropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
             if (!_isInitializingSettings && e.PropertyName is nameof(ExceptionEntry.Name) or nameof(ExceptionEntry.Path))
@@ -277,6 +341,10 @@ namespace AutoCopy
             }
         }
 
+        /// <summary>
+        /// RU: Запускает первичную проверку процессов и восстанавливает включённые функции из настроек.
+        /// EN: Starts the initial process scan and restores enabled features from persisted settings.
+        /// </summary>
         private async void MainPage_Loaded(object sender, RoutedEventArgs e)
         {
             _processCheckTimer.Start();
@@ -307,6 +375,10 @@ namespace AutoCopy
             }
         }
 
+        /// <summary>
+        /// RU: Загружает JSON настроек; при ошибке показывает значения по умолчанию и запрещает перезапись повреждённого файла.
+        /// EN: Loads JSON preferences; on failure it uses defaults and prevents overwriting the unreadable file.
+        /// </summary>
         private void LoadSettings()
         {
             AppSettings settings;
@@ -344,6 +416,10 @@ namespace AutoCopy
             _isInitializingSettings = false;
         }
 
+        /// <summary>
+        /// RU: Сохраняет изменения обычных настроек, игнорируя события, вызванные первоначальной загрузкой.
+        /// EN: Persists ordinary setting changes while ignoring events raised during initial loading.
+        /// </summary>
         private async void SettingsToggle_Toggled(object sender, RoutedEventArgs e)
         {
             if (!_isInitializingSettings)
@@ -352,6 +428,10 @@ namespace AutoCopy
             }
         }
 
+        /// <summary>
+        /// RU: Сохраняет текущие значения переключателей и исключений в settings.json.
+        /// EN: Persists the current toggle values and exclusions to settings.json.
+        /// </summary>
         private async Task SaveSettingsAsync()
         {
             if (!_settingsCanBeSaved)
@@ -386,6 +466,10 @@ namespace AutoCopy
             }
         }
 
+        /// <summary>
+        /// RU: Показывает ошибку в диалоге, привязанном к корню текущей страницы WinUI.
+        /// EN: Displays an error in a dialog attached to this page's WinUI root.
+        /// </summary>
         private async Task ShowSettingsErrorAsync(string message)
         {
             var dialog = new ContentDialog
@@ -398,6 +482,10 @@ namespace AutoCopy
             await dialog.ShowAsync();
         }
 
+        /// <summary>
+        /// RU: Открывает системный выбор EXE-файла и добавляет выбранное приложение в исключения.
+        /// EN: Opens the system picker for an EXE file and adds the selected application to exclusions.
+        /// </summary>
         private async void AddException_Click(object sender, RoutedEventArgs e)
         {
             var picker = new FileOpenPicker();
@@ -417,6 +505,10 @@ namespace AutoCopy
             ExceptionsList.SelectedItem = entry;
         }
 
+        /// <summary>
+        /// RU: Удаляет только выбранную запись; изменение ObservableCollection запускает обновление и сохранение.
+        /// EN: Removes only the selected entry; ObservableCollection change handling refreshes and persists it.
+        /// </summary>
         private void DeleteException_Click(object sender, RoutedEventArgs e)
         {
             if (ExceptionsList.SelectedItem is ExceptionEntry selectedException)
@@ -425,6 +517,10 @@ namespace AutoCopy
             }
         }
 
+        /// <summary>
+        /// RU: Разрешает начать переименование выбранного исключения клавишей F2.
+        /// EN: Allows the selected exclusion to enter rename mode with F2.
+        /// </summary>
         private void ExceptionsList_KeyDown(object sender, KeyRoutedEventArgs e)
         {
             if (e.Key != VirtualKey.F2 || ExceptionsList.SelectedItem is not ExceptionEntry)
@@ -440,6 +536,10 @@ namespace AutoCopy
             }
         }
 
+        /// <summary>
+        /// RU: Рекурсивно ищет первый визуальный дочерний элемент нужного типа для управления шаблоном списка.
+        /// EN: Recursively finds the first visual descendant of a type, allowing the list item template to be controlled.
+        /// </summary>
         private static T? FindVisualChild<T>(DependencyObject parent) where T : DependencyObject
         {
             for (var index = 0; index < VisualTreeHelper.GetChildrenCount(parent); index++)
@@ -460,6 +560,10 @@ namespace AutoCopy
             return null;
         }
 
+        /// <summary>
+        /// RU: Показывает кнопку редактирования только пока указатель находится над строкой исключения.
+        /// EN: Shows the edit button only while the pointer is over an exclusion row.
+        /// </summary>
         private void ExceptionItem_PointerEntered(object sender, PointerRoutedEventArgs e)
         {
             if (sender is Grid itemGrid)
@@ -476,6 +580,10 @@ namespace AutoCopy
             }
         }
 
+        /// <summary>
+        /// RU: Переводит строку, содержащую нажатую кнопку редактирования, в режим переименования.
+        /// EN: Enters rename mode for the row containing the clicked edit button.
+        /// </summary>
         private void EditException_Click(object sender, RoutedEventArgs e)
         {
             if (sender is Button button && VisualTreeHelper.GetParent(button) is Grid itemGrid)
@@ -484,6 +592,10 @@ namespace AutoCopy
             }
         }
 
+        /// <summary>
+        /// RU: Поддерживает двойной щелчок по имени как альтернативный способ начать редактирование.
+        /// EN: Supports double-clicking the displayed name as an alternative way to begin editing.
+        /// </summary>
         private void ExceptionName_DoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
         {
             if (sender is TextBlock name && VisualTreeHelper.GetParent(name) is Grid itemGrid)
@@ -493,6 +605,10 @@ namespace AutoCopy
             }
         }
 
+        /// <summary>
+        /// RU: Переключает строку исключения из режима отображения в редактирование и выделяет текущее имя.
+        /// EN: Switches an exclusion row into edit mode and selects its current name for quick replacement.
+        /// </summary>
         private void BeginEdit(Grid itemGrid)
         {
             if (itemGrid.DataContext is not ExceptionEntry exception)
@@ -510,6 +626,10 @@ namespace AutoCopy
             editor.SelectAll();
         }
 
+        /// <summary>
+        /// RU: Enter сохраняет непустое имя, Escape отменяет редактирование без изменения модели.
+        /// EN: Enter saves a non-empty name; Escape exits edit mode without changing the model.
+        /// </summary>
         private void ExceptionEditor_KeyDown(object sender, KeyRoutedEventArgs e)
         {
             if (sender is not TextBox editor || VisualTreeHelper.GetParent(editor) is not Grid itemGrid)
@@ -537,6 +657,10 @@ namespace AutoCopy
             }
         }
 
+        /// <summary>
+        /// RU: Возвращает строку к обычному отображению, не изменяя модель.
+        /// EN: Restores the row's display state without modifying its model.
+        /// </summary>
         private static void CloseEditor(Grid itemGrid)
         {
             itemGrid.Children.OfType<TextBlock>().First(child => Equals(child.Tag, "ExceptionName")).Visibility = Visibility.Visible;
@@ -544,8 +668,14 @@ namespace AutoCopy
         }
     }
 
+    /// <summary>
+    /// RU: Модель исключения с уведомлениями для привязок UI и сохранения изменений.
+    /// EN: An exclusion model that notifies UI bindings and persistence when its properties change.
+    /// </summary>
     public sealed class ExceptionEntry : INotifyPropertyChanged
     {
+        // RU: Имя и путь сохраняются; IsActive вычисляется во время работы и остаётся только UI-состоянием.
+        // EN: Name and path are persisted; IsActive is calculated at runtime and remains presentation state.
         private string _name;
         private string _path;
         private bool _isActive;
@@ -603,12 +733,18 @@ namespace AutoCopy
             }
         }
 
+        // RU: Эти свойства производны от IsActive и используются шаблоном списка для индикатора и свечения.
+        // EN: These derived properties drive the status indicator and glow in the list item template.
         public string StatusIndicator => IsActive ? "🟢" : "⚪";
         public Visibility GlowVisibility => IsActive ? Visibility.Visible : Visibility.Collapsed;
 
         public event PropertyChangedEventHandler? PropertyChanged;
     }
 
+    /// <summary>
+    /// RU: DTO настроек приложения, сериализуемый в JSON.
+    /// EN: Data-transfer object for application preferences, serialized to JSON.
+    /// </summary>
     public sealed class AppSettings
     {
         public bool Autostart { get; set; } = true;
@@ -618,6 +754,10 @@ namespace AutoCopy
         public List<ExclusionSetting> Exclusions { get; set; } = [];
     }
 
+    /// <summary>
+    /// RU: Сериализуемое представление исключения: отображаемое имя и полный путь к приложению.
+    /// EN: Serializable exclusion record containing its display name and application path.
+    /// </summary>
     public sealed class ExclusionSetting
     {
         public string Name { get; set; } = string.Empty;

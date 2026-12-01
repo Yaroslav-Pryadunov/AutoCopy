@@ -17,17 +17,22 @@ using Windows.Foundation.Collections;
 namespace AutoCopy
 {
     /// <summary>
-    /// Provides application-specific behavior to supplement the default Application class.
+    /// RU: Точка входа WinUI-приложения; создаёт главное окно при запуске.
+    /// EN: The WinUI application entry point; creates the main window when launched.
     /// </summary>
     public partial class App : Application
     {
         private Window? _window;
 
+        /// <summary>
+        /// RU: Возвращает созданное главное окно и явно сообщает об ошибке, если запуск ещё не завершился.
+        /// EN: Returns the created main window and explicitly fails if application startup has not created it yet.
+        /// </summary>
         internal Window MainWindow => _window ?? throw new InvalidOperationException("The main window has not been created.");
 
         /// <summary>
-        /// Initializes the singleton application object.  This is the first line of authored code
-        /// executed, and as such is the logical equivalent of main() or WinMain().
+        /// RU: Инициализирует единственный объект приложения и сгенерированные ресурсы XAML.
+        /// EN: Initializes the singleton application object and its generated XAML resources.
         /// </summary>
         public App()
         {
@@ -35,9 +40,10 @@ namespace AutoCopy
         }
 
         /// <summary>
-        /// Invoked when the application is launched.
+        /// RU: Создаёт главное окно один раз при запуске и активирует его.
+        /// EN: Creates the main window on launch and activates it.
         /// </summary>
-        /// <param name="args">Details about the launch request and process.</param>
+        /// <param name="args">RU: Параметры запуска приложения. EN: Application launch details.</param>
         protected override void OnLaunched(Microsoft.UI.Xaml.LaunchActivatedEventArgs args)
         {
             _window = new MainWindow();

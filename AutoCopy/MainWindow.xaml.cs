@@ -12,12 +12,13 @@ using Windows.Graphics;
 namespace AutoCopy
 {
     /// <summary>
-    /// The application window. This hosts a Frame that displays pages. Add your
-    /// UI and logic to MainPage.xaml / MainPage.xaml.cs instead of here so you
-    /// can use Page features such as navigation events and the Loaded lifecycle.
+    /// RU: Главное окно приложения: размещает страницу настроек и управляет значком и меню системного трея.
+    /// EN: The main application window; hosts the settings page and manages the notification-area icon and menu.
     /// </summary>
     public sealed partial class MainWindow : Window
     {
+        // RU: Идентификаторы команд и сообщения для взаимодействия окна с областью уведомлений Windows.
+        // EN: Command IDs and callback message used to communicate with the Windows notification area.
         private const uint TrayCallbackMessage = 0x8001;
         private const uint TrayIconId = 1;
         private const uint TrayMenuShow = 1001;
@@ -34,6 +35,8 @@ namespace AutoCopy
         private const uint WmRButtonUp = 0x0205;
         private const uint WmLButtonDblClk = 0x0203;
         private const uint WmNcDestroy = 0x0082;
+        // RU: Параметры owner-draw меню и форматирования; измерение текста определяет ширину по содержимому.
+        // EN: Owner-draw and layout settings; measuring text lets the menu width follow its content.
         private const uint MfOwnerDraw = 0x100;
         private const uint TpmRightButton = 2;
         private const uint WmDrawItem = 0x002B;
@@ -60,6 +63,10 @@ namespace AutoCopy
         private readonly SubclassProcedure _subclassProcedure;
         private bool _isExiting;
 
+        /// <summary>
+        /// RU: Настраивает окно, подключает Win32 subclass для сообщений трея и создаёт страницу приложения.
+        /// EN: Configures the window, installs a Win32 subclass for tray messages, and creates the application page.
+        /// </summary>
         public MainWindow()
         {
             InitializeComponent();
@@ -90,6 +97,10 @@ namespace AutoCopy
             RootFrame.Navigate(typeof(MainPage));
         }
 
+        /// <summary>
+        /// RU: Регистрирует иконку и callback-сообщение в Shell_NotifyIcon; ошибка регистрации прерывает запуск.
+        /// EN: Registers the icon and callback with Shell_NotifyIcon; registration failure aborts startup.
+        /// </summary>
         private void AddTrayIcon()
         {
             var trayIconData = new NotifyIconData
@@ -119,6 +130,10 @@ namespace AutoCopy
             }
         }
 
+        /// <summary>
+        /// RU: Перехватывает сообщения иконки и owner-draw меню, передавая все не обработанные сообщения дальше в Win32.
+        /// EN: Handles tray and owner-draw menu messages, forwarding all unhandled messages to the next Win32 procedure.
+        /// </summary>
         private IntPtr WindowSubclassProcedure(IntPtr windowHandle, uint message, UIntPtr wParam, IntPtr lParam, UIntPtr subclassId, UIntPtr referenceData)
         {
             if (message == WmMeasureItem && MeasureTrayMenuItem(lParam))
@@ -154,6 +169,10 @@ namespace AutoCopy
             return DefSubclassProc(windowHandle, message, wParam, lParam);
         }
 
+        /// <summary>
+        /// RU: Создаёт временное owner-draw меню, показывает его у курсора и выполняет выбранную команду.
+        /// EN: Builds a temporary owner-drawn menu, displays it at the cursor, and executes the selected command.
+        /// </summary>
         private void ShowTrayContextMenu()
         {
             var menu = CreatePopupMenu();
@@ -162,6 +181,8 @@ namespace AutoCopy
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "Не удалось создать меню системного трея.");
             }
 
+            // RU: Шрифт и меню временные: оба GDI/Win32-ресурса освобождаются в finally после закрытия меню.
+            // EN: The font and menu are temporary native resources and are released in finally after the menu closes.
             var menuFont = CreateFont(
                 -checked((int)MenuFontHeight),
                 0,
@@ -221,6 +242,10 @@ namespace AutoCopy
             }
         }
 
+        /// <summary>
+        /// RU: Добавляет owner-draw пункт, используя позицию, поскольку меню строится последовательно.
+        /// EN: Appends an owner-drawn item by position because the menu is built sequentially.
+        /// </summary>
         private void AddTrayMenuItem(IntPtr menu, uint commandId)
         {
             var menuItem = new MenuItemInfo
@@ -239,6 +264,10 @@ namespace AutoCopy
             }
         }
 
+        /// <summary>
+        /// RU: Измеряет подпись выбранным шрифтом и сообщает Windows нужную ширину и высоту пункта меню.
+        /// EN: Measures the label with the chosen font and reports the required menu-item width and height to Windows.
+        /// </summary>
         private bool MeasureTrayMenuItem(IntPtr itemPointer)
         {
             var item = Marshal.PtrToStructure<MeasureItemInfo>(itemPointer);
@@ -279,8 +308,14 @@ namespace AutoCopy
             }
         }
 
+        // RU: Доступен только пока TrackPopupMenu синхронно доставляет сообщения отрисовки.
+        // EN: Valid only while TrackPopupMenu synchronously dispatches menu drawing messages.
         private IntPtr _activeMenuFont;
 
+        /// <summary>
+        /// RU: Рисует фон с системными цветами состояния и подпись пункта выбранным шрифтом.
+        /// EN: Draws the item label with the selected font and system colors for its current state.
+        /// </summary>
         private bool DrawTrayMenuItem(IntPtr itemPointer)
         {
             var item = Marshal.PtrToStructure<DrawItemInfo>(itemPointer);
@@ -311,6 +346,10 @@ namespace AutoCopy
             return true;
         }
 
+        /// <summary>
+        /// RU: Централизует подписи меню, чтобы измерение и отрисовка использовали одинаковый текст.
+        /// EN: Centralizes menu labels so measurement and drawing always use identical text.
+        /// </summary>
         private static bool TryGetTrayMenuText(uint itemId, out string text)
         {
             text = itemId switch
@@ -322,6 +361,10 @@ namespace AutoCopy
             return text.Length > 0;
         }
 
+        /// <summary>
+        /// RU: Перехватывает обычное закрытие крестиком и скрывает окно; явный выход из меню разрешает завершение.
+        /// EN: Converts a normal close into hiding the window; an explicit tray Exit allows shutdown.
+        /// </summary>
         private void AppWindow_Closing(AppWindow sender, AppWindowClosingEventArgs args)
         {
             if (_isExiting)
@@ -333,12 +376,20 @@ namespace AutoCopy
             AppWindow.Hide();
         }
 
+        /// <summary>
+        /// RU: Показывает скрытое главное окно и возвращает ему фокус.
+        /// EN: Reveals the hidden main window and gives it focus.
+        /// </summary>
         private void ShowMainWindow()
         {
             AppWindow.Show();
             Activate();
         }
 
+        /// <summary>
+        /// RU: Удаляет иконку трея, снимает subclass и завершает приложение ровно один раз.
+        /// EN: Removes the tray icon, unregisters the subclass, and exits the application exactly once.
+        /// </summary>
         private void ExitApplication()
         {
             if (_isExiting)
@@ -359,6 +410,8 @@ namespace AutoCopy
             Application.Current.Exit();
         }
 
+        // RU: Win32-структуры ниже должны сохранять нативный порядок и выравнивание полей.
+        // EN: The Win32 structures below must preserve native field order and alignment.
         [StructLayout(LayoutKind.Sequential)]
         private struct MenuItemInfo
         {
@@ -376,6 +429,8 @@ namespace AutoCopy
             public IntPtr ItemBitmap;
         }
 
+        // RU: Win32 передаёт эту структуру при WM_MEASUREITEM; размеры возвращаются в тех же полях.
+        // EN: Win32 supplies this structure for WM_MEASUREITEM; updated dimensions are returned in the same fields.
         [StructLayout(LayoutKind.Sequential)]
         private struct MeasureItemInfo
         {
@@ -396,6 +451,8 @@ namespace AutoCopy
             public int Bottom;
         }
 
+        // RU: Данные WM_DRAWITEM включают контекст рисования, границы и состояние выбранного пункта.
+        // EN: WM_DRAWITEM data includes the drawing context, item bounds, and selection state.
         [StructLayout(LayoutKind.Sequential)]
         private struct DrawItemInfo
         {
@@ -417,6 +474,8 @@ namespace AutoCopy
             public int Height;
         }
 
+        // RU: Размер и порядок полей должны соответствовать NOTIFYICONDATAW из Windows Shell API.
+        // EN: Field order and size must match NOTIFYICONDATAW from the Windows Shell API.
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
         private struct NotifyIconData
         {
@@ -437,8 +496,12 @@ namespace AutoCopy
             public IntPtr BalloonIconHandle;
         }
 
+        // RU: Делегат callback удерживается полем экземпляра, чтобы сборщик мусора не удалил его во время работы Win32.
+        // EN: The callback delegate is held by an instance field so the GC cannot collect it while Win32 uses it.
         private delegate IntPtr SubclassProcedure(IntPtr windowHandle, uint message, UIntPtr wParam, IntPtr lParam, UIntPtr subclassId, UIntPtr referenceData);
 
+        // RU: P/Invoke-функции Comctl32 устанавливают и обслуживают оконную subclass-процедуру.
+        // EN: These Comctl32 P/Invokes install and service the window subclass procedure.
         [DllImport("comctl32.dll", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool SetWindowSubclass(IntPtr windowHandle, SubclassProcedure callback, UIntPtr subclassId, UIntPtr referenceData);
@@ -450,6 +513,8 @@ namespace AutoCopy
         [DllImport("comctl32.dll")]
         private static extern IntPtr DefSubclassProc(IntPtr windowHandle, uint message, UIntPtr wParam, IntPtr lParam);
 
+        // RU: Shell_NotifyIcon регистрирует/удаляет значок, а функции User32 управляют меню и окном.
+        // EN: Shell_NotifyIcon adds/removes the icon; User32 functions manage the menu and window.
         [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool Shell_NotifyIcon(uint message, ref NotifyIconData data);
@@ -486,6 +551,8 @@ namespace AutoCopy
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool SetForegroundWindow(IntPtr windowHandle);
 
+        // RU: GDI/User32-функции ниже выделяют контекст устройства, выбирают шрифт и рисуют owner-draw меню.
+        // EN: The following GDI/User32 functions acquire a device context, select fonts, and paint the owner-drawn menu.
         [DllImport("user32.dll", SetLastError = true)]
         private static extern IntPtr GetDC(IntPtr windowHandle);
 
@@ -498,6 +565,8 @@ namespace AutoCopy
         [DllImport("user32.dll")]
         private static extern uint GetSysColor(int index);
 
+        // RU: GDI-вызовы создают шрифт, измеряют подписи и рисуют текст owner-draw пунктов.
+        // EN: GDI calls create the font, measure labels, and draw text for owner-drawn menu items.
         [DllImport("gdi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern IntPtr CreateFont(int height, int width, int escapement, int orientation, int weight, [MarshalAs(UnmanagedType.Bool)] bool italic, [MarshalAs(UnmanagedType.Bool)] bool underline, [MarshalAs(UnmanagedType.Bool)] bool strikeOut, uint characterSet, uint outputPrecision, uint clipPrecision, uint quality, uint pitchAndFamily, string faceName);
 

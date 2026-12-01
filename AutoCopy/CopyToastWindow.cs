@@ -8,8 +8,14 @@ using Windows.Graphics;
 
 namespace AutoCopy;
 
+/// <summary>
+/// RU: Небольшое отдельное окно подтверждения копирования, отображаемое поверх остальных окон.
+/// EN: A small standalone copy-confirmation window shown above other windows.
+/// </summary>
 internal sealed class CopyToastWindow : Window
 {
+    // RU: Размеры окна задаются в пикселях и используются также при ограничении позиции рабочей областью.
+    // EN: Pixel dimensions are also used to keep the toast inside the monitor work area.
     private const int ToastWidth = 160;
     private const int ToastHeight = 44;
     private const int GwlStyle = -16;
@@ -28,6 +34,10 @@ internal sealed class CopyToastWindow : Window
     private const uint LwaAlpha = 0x2;
     private const byte WindowOpacity = 191;
 
+    /// <summary>
+    /// RU: Создаёт безрамочное окно и применяет полупрозрачность через layered-window API Windows.
+    /// EN: Creates a borderless window and applies translucency through the Windows layered-window API.
+    /// </summary>
     public CopyToastWindow()
     {
         Content = new Border
@@ -65,6 +75,10 @@ internal sealed class CopyToastWindow : Window
         }
     }
 
+    /// <summary>
+    /// RU: Размещает подсказку рядом с курсором, ограничивая координаты рабочей областью ближайшего монитора.
+    /// EN: Places the toast near the cursor while clamping its position to the nearest monitor's work area.
+    /// </summary>
     public void ShowAtCursor()
     {
         if (!GetCursorPos(out var cursorPosition))
@@ -80,8 +94,14 @@ internal sealed class CopyToastWindow : Window
         AppWindow.Show(activateWindow: false);
     }
 
+    /// <summary>
+    /// RU: Закрывает окно, а не просто скрывает его, чтобы не удерживать ресурсы приложения.
+    /// EN: Closes rather than merely hides the window so it does not retain application resources.
+    /// </summary>
     public void CloseToast() => Close();
 
+    // RU: Импорт Win32 нужен для удаления рамки, перемещения окна и управления его альфа-каналом.
+    // EN: These Win32 imports remove the frame, position the window, and control its alpha transparency.
     [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
     private static extern IntPtr GetWindowLongPtr(IntPtr windowHandle, int index);
 

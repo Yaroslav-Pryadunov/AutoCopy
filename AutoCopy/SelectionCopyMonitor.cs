@@ -7,8 +7,14 @@ using Windows.ApplicationModel.DataTransfer;
 
 namespace AutoCopy;
 
+/// <summary>
+/// RU: Отслеживает отпускание кнопки мыши, Shift и Ctrl+A, затем читает выделение через UI Automation.
+/// EN: Watches mouse release, Shift, and Ctrl+A, then reads the selection through UI Automation.
+/// </summary>
 internal sealed class SelectionCopyMonitor : IDisposable
 {
+    // RU: Идентификаторы низкоуровневых событий Win32, используемые глобальными хуками.
+    // EN: Win32 low-level event identifiers consumed by the global hooks.
     private const int WhKeyboardLl = 13;
     private const int WhMouseLl = 14;
     private const int HcAction = 0;
@@ -35,6 +41,10 @@ internal sealed class SelectionCopyMonitor : IDisposable
     private bool _selectAllShortcutPressed;
     private volatile bool _isDisposed;
 
+    /// <summary>
+    /// RU: Устанавливает клавиатурный и мышиный хуки; при частичной ошибке сразу снимает уже установленный хук.
+    /// EN: Installs keyboard and mouse hooks, rolling back the first hook if installation of the second fails.
+    /// </summary>
     public SelectionCopyMonitor(DispatcherQueue dispatcherQueue)
     {
         _dispatcherQueue = dispatcherQueue;
@@ -60,6 +70,10 @@ internal sealed class SelectionCopyMonitor : IDisposable
     public event Action<string>? CopyFailed;
     public event Action? CopyCompleted;
 
+    /// <summary>
+    /// RU: Запоминает Ctrl+A и запускает чтение после отпускания Ctrl; Shift проверяется при отпускании.
+    /// EN: Records Ctrl+A and schedules the read after Ctrl is released; Shift-based selection is checked on release.
+    /// </summary>
     private IntPtr KeyboardHookCallback(int code, IntPtr wParam, IntPtr lParam)
     {
         if (code == HcAction)
@@ -91,6 +105,10 @@ internal sealed class SelectionCopyMonitor : IDisposable
         return CallNextHookEx(_keyboardHook, code, wParam, lParam);
     }
 
+    /// <summary>
+    /// RU: Запрашивает чтение выделения после отпускания левой кнопки мыши.
+    /// EN: Schedules a selection read after the left mouse button is released.
+    /// </summary>
     private IntPtr MouseHookCallback(int code, IntPtr wParam, IntPtr lParam)
     {
         if (code == HcAction && wParam.ToInt32() == WmLButtonUp)
@@ -101,12 +119,20 @@ internal sealed class SelectionCopyMonitor : IDisposable
         return CallNextHookEx(_mouseHook, code, wParam, lParam);
     }
 
+    /// <summary>
+    /// RU: Создаёт новую заявку; её идентификатор позволяет отбросить устаревшие параллельные чтения.
+    /// EN: Creates a new request; its ID lets later work discard stale overlapping reads.
+    /// </summary>
     private void ScheduleSelectionCopy()
     {
         var requestId = Interlocked.Increment(ref _copyRequestId);
         _ = CopySelectionAfterDelayAsync(requestId);
     }
 
+    /// <summary>
+    /// RU: Даёт целевому приложению время обновить UIA-выделение, затем читает текст вне UI-потока и обновляет Clipboard через DispatcherQueue.
+    /// EN: Allows the target app to update its UIA selection, reads off the UI thread, then updates Clipboard through the DispatcherQueue.
+    /// </summary>
     private async Task CopySelectionAfterDelayAsync(int requestId)
     {
         await Task.Delay(SelectionDelay).ConfigureAwait(false);
@@ -148,6 +174,10 @@ internal sealed class SelectionCopyMonitor : IDisposable
     private static bool IsControlPressed() =>
         GetAsyncKeyState(VkControl) < 0 || GetAsyncKeyState(VkLeftControl) < 0 || GetAsyncKeyState(VkRightControl) < 0;
 
+    /// <summary>
+    /// RU: Ищет TextPattern у сфокусированного элемента и его родителей; исключает окно AutoCopy и парольные поля.
+    /// EN: Searches TextPattern on the focused element and its ancestors, excluding AutoCopy and password controls.
+    /// </summary>
     private static string? GetFocusedSelectionText()
     {
         try
@@ -192,6 +222,10 @@ internal sealed class SelectionCopyMonitor : IDisposable
         return null;
     }
 
+    /// <summary>
+    /// RU: Делает остановку идемпотентной, отменяет ожидающие заявки и снимает оба системных хука.
+    /// EN: Stops idempotently, invalidates pending requests, and removes both system hooks.
+    /// </summary>
     public void Dispose()
     {
         if (_isDisposed)
@@ -215,8 +249,12 @@ internal sealed class SelectionCopyMonitor : IDisposable
         }
     }
 
+    // RU: Сигнатура callback должна совпадать с ABI низкоуровневого хука Win32.
+    // EN: The callback signature must match the Win32 low-level hook ABI.
     private delegate IntPtr HookProcedure(int code, IntPtr wParam, IntPtr lParam);
 
+    // RU: Структура содержит виртуальную клавишу и служебные поля события клавиатуры.
+    // EN: This structure carries the virtual key and metadata for a keyboard event.
     [StructLayout(LayoutKind.Sequential)]
     private struct KeyboardLowLevelHookData
     {

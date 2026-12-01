@@ -1,0 +1,50 @@
+{
+  "locale": "ru-RU",
+  "displayName": "Русский",
+  "strings": {
+    "App.Title": "AutoCopy",
+
+    "Settings.Lang.Title": "Язык",
+    "Settings.Lang.Description": "Выбор языка интерфейса",
+    "Settings.Autostart.Title": "Запуск вместе с Windows",
+    "Settings.Autostart.Description": "Автоматический запуск программы при старте",
+    "Settings.Sound.Title": "Звуковой сигнал",
+    "Settings.Sound.Description": "Воспроизведение звука при завершении копирования",
+    "Settings.Bubble.Title": "Всплывающая подсказка",
+    "Settings.Bubble.Description": "Отображение подсказки «Скопировано!» возле курсора",
+    "Settings.CopySelection.Title": "Копировать выделенный текст",
+    "Settings.CopySelection.Description": "Копирование выделения мышью, клавишей Shift или сочетанием Ctrl+A",
+
+    "Exceptions.Title": "Исключения",
+    "Exceptions.Add": "Добавить",
+    "Exceptions.Remove": "Удалить",
+    "Exceptions.Edit": "Редактировать",
+
+    "Toast.Copied": "Скопировано!",
+
+    "Tray.Show": "◉  Показать",
+    "Tray.Exit": "×  Закрыть приложение",
+
+    "Dialog.SettingsError.Title": "Ошибка настроек",
+    "Dialog.Common.Ok": "ОК",
+
+    "Errors.SelectionMonitorStart": "Не удалось включить отслеживание выделения: {0}",
+    "Errors.ToastShow": "Не удалось показать всплывающую подсказку: {0}",
+    "Errors.ClipboardWrite": "Не удалось поместить выделенный текст в буфер обмена: {0}",
+    "Errors.SettingsEmpty": "Файл настроек содержит пустое значение.",
+    "Errors.SettingsLoad": "Не удалось загрузить файл настроек: {0}",
+    "Errors.SettingsSave": "Не удалось сохранить файл настроек «{0}»: {1}",
+    "Errors.SettingsCannotSave": "Сохранение настроек невозможно.",
+
+    "Errors.KeyboardHookInstall": "Не удалось установить клавиатурный хук.",
+    "Errors.MouseHookInstall": "Не удалось установить хук мыши.",
+    "Errors.ToastOpacity": "Не удалось задать прозрачность окна подсказки.",
+    "Errors.CursorPosition": "Не удалось определить положение курсора.",
+    "Errors.TrayConnect": "Не удалось подключить системный трей.",
+    "Errors.TrayIconLoad": "Не удалось загрузить иконку системного трея.",
+    "Errors.TrayIconAdd": "Не удалось добавить иконку в системный трей.",
+    "Errors.TrayMenuCreate": "Не удалось создать меню системного трея.",
+    "Errors.TrayMenuFontCreate": "Не удалось создать шрифт меню.",
+    "Errors.TrayMenuItemAdd": "Не удалось добавить команду в меню системного трея."
+  }
+}
