@@ -12,12 +12,18 @@ internal sealed class SelectionCopyMonitor : IDisposable
     private const int WhKeyboardLl = 13;
     private const int WhMouseLl = 14;
     private const int HcAction = 0;
+    private const int WmKeyDown = 0x0100;
     private const int WmKeyUp = 0x0101;
+    private const int WmSysKeyDown = 0x0104;
     private const int WmSysKeyUp = 0x0105;
     private const int WmLButtonUp = 0x0202;
+    private const int VkA = 0x41;
     private const int VkShift = 0x10;
     private const int VkLeftShift = 0xA0;
     private const int VkRightShift = 0xA1;
+    private const int VkControl = 0x11;
+    private const int VkLeftControl = 0xA2;
+    private const int VkRightControl = 0xA3;
     private static readonly TimeSpan SelectionDelay = TimeSpan.FromMilliseconds(120);
 
     private readonly DispatcherQueue _dispatcherQueue;
@@ -26,6 +32,7 @@ internal sealed class SelectionCopyMonitor : IDisposable
     private IntPtr _keyboardHook;
     private IntPtr _mouseHook;
     private int _copyRequestId;
+    private bool _selectAllShortcutPressed;
     private volatile bool _isDisposed;
 
     public SelectionCopyMonitor(DispatcherQueue dispatcherQueue)
@@ -55,10 +62,27 @@ internal sealed class SelectionCopyMonitor : IDisposable
 
     private IntPtr KeyboardHookCallback(int code, IntPtr wParam, IntPtr lParam)
     {
-        if (code == HcAction && (wParam.ToInt32() == WmKeyUp || wParam.ToInt32() == WmSysKeyUp))
+        if (code == HcAction)
         {
+            var message = wParam.ToInt32();
             var keyInfo = Marshal.PtrToStructure<KeyboardLowLevelHookData>(lParam);
-            if (keyInfo.VirtualKey is VkShift or VkLeftShift or VkRightShift)
+
+            if ((message == WmKeyDown || message == WmSysKeyDown) &&
+                keyInfo.VirtualKey == VkA && IsControlPressed())
+            {
+                _selectAllShortcutPressed = true;
+            }
+            else if ((message == WmKeyUp || message == WmSysKeyUp) &&
+                     keyInfo.VirtualKey is VkControl or VkLeftControl or VkRightControl)
+            {
+                if (_selectAllShortcutPressed)
+                {
+                    _selectAllShortcutPressed = false;
+                    ScheduleSelectionCopy();
+                }
+            }
+            else if ((message == WmKeyUp || message == WmSysKeyUp) &&
+                     keyInfo.VirtualKey is VkShift or VkLeftShift or VkRightShift)
             {
                 ScheduleSelectionCopy();
             }
@@ -120,6 +144,9 @@ internal sealed class SelectionCopyMonitor : IDisposable
 
     private static bool IsShiftPressed() =>
         GetAsyncKeyState(VkShift) < 0 || GetAsyncKeyState(VkLeftShift) < 0 || GetAsyncKeyState(VkRightShift) < 0;
+
+    private static bool IsControlPressed() =>
+        GetAsyncKeyState(VkControl) < 0 || GetAsyncKeyState(VkLeftControl) < 0 || GetAsyncKeyState(VkRightControl) < 0;
 
     private static string? GetFocusedSelectionText()
     {
