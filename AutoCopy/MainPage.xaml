@@ -36,11 +36,13 @@
                     </Grid.ColumnDefinitions>
                     <StackPanel>
                         <TextBlock
+                            x:Name="LanguageTitleText"
                             Text="Язык"
                         FontSize="14"
                         FontWeight="SemiBold"
                         Foreground="#91C2FF" />
                     <TextBlock
+                        x:Name="LanguageDescriptionText"
                         Margin="0,5,0,0"
                         Text="Выбор языка интерфейса"
                         FontSize="11"
@@ -52,17 +54,7 @@
                     Width="190"
                     HorizontalAlignment="Right"
                     VerticalAlignment="Center"
-                    SelectedIndex="0">
-                    <ComboBoxItem Content="Русский" Tag="ru-RU" />
-                    <ComboBoxItem Content="English" Tag="en-US" />
-                    <ComboBoxItem Content="Deutsch" Tag="de-DE" />
-                    <ComboBoxItem Content="Français" Tag="fr-FR" />
-                    <ComboBoxItem Content="Español" Tag="es-ES" />
-                    <ComboBoxItem Content="Português" Tag="pt-PT" />
-                    <ComboBoxItem Content="简体中文" Tag="zh-CN" />
-                    <ComboBoxItem Content="한국어" Tag="ko-KR" />
-                    <ComboBoxItem Content="日本語" Tag="ja-JP" />
-                </ComboBox>
+                    SelectionChanged="LanguageSelector_SelectionChanged" />
             </Grid>
 
             <Grid Grid.Row="1" Margin="28,0,16,0" VerticalAlignment="Center">
@@ -72,11 +64,13 @@
                     </Grid.ColumnDefinitions>
                     <StackPanel>
                         <TextBlock
+                            x:Name="AutostartTitleText"
                             Text="Запуск вместе с Windows"
                             FontSize="14"
                             FontWeight="SemiBold"
                             Foreground="#91C2FF" />
                         <TextBlock
+                            x:Name="AutostartDescriptionText"
                             Margin="0,5,0,0"
                             Text="Автоматический запуск программы при старте"
                             FontSize="11"
@@ -101,11 +95,13 @@
                     </Grid.ColumnDefinitions>
                     <StackPanel>
                         <TextBlock
+                            x:Name="SoundTitleText"
                             Text="Звуковой сигнал"
                             FontSize="14"
                             FontWeight="SemiBold"
                             Foreground="#91C2FF" />
                         <TextBlock
+                            x:Name="SoundDescriptionText"
                             Margin="0,5,0,0"
                             Text="Воспроизведение звука при завершении копирования"
                             FontSize="11"
@@ -130,11 +126,13 @@
                     </Grid.ColumnDefinitions>
                     <StackPanel>
                         <TextBlock
+                            x:Name="BubbleTitleText"
                             Text="Всплывающая подсказка"
                             FontSize="14"
                             FontWeight="SemiBold"
                             Foreground="#91C2FF" />
                         <TextBlock
+                            x:Name="BubbleDescriptionText"
                             Margin="0,5,0,0"
                             Text="Отображение подсказки «Скопировано!» возле курсора"
                             FontSize="11"
@@ -159,13 +157,15 @@
                     </Grid.ColumnDefinitions>
                     <StackPanel>
                         <TextBlock
+                            x:Name="SelectionCopyTitleText"
                             Text="Копировать выделенный текст"
                             FontSize="14"
                             FontWeight="SemiBold"
                             Foreground="#91C2FF" />
                         <TextBlock
+                            x:Name="SelectionCopyDescriptionText"
                             Margin="0,5,0,0"
-                            Text="Копировать выделение мышью или клавишей Shift"
+                            Text="Копировать выделение мышью, клавишей Shift или сочетанием Ctrl+A"
                             FontSize="11"
                             Foreground="{StaticResource SecondaryText}" />
                     </StackPanel>
@@ -188,6 +188,7 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock
+                        x:Name="ExceptionsTitleText"
                         Text="Исключения"
                         FontSize="15"
                         FontWeight="SemiBold"
@@ -208,7 +209,7 @@
                         Foreground="{StaticResource PrimaryText}">
                         <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                             <TextBlock Text="🞡" FontSize="15.6" VerticalAlignment="Center" />
-                            <TextBlock Text="Добавить" VerticalAlignment="Center" />
+                            <TextBlock x:Name="AddExceptionText" Text="Добавить" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
                     <Button
@@ -226,7 +227,7 @@
                         Foreground="{StaticResource DeleteText}">
                         <StackPanel Orientation="Horizontal" Spacing="4">
                             <TextBlock Text="🞨" FontSize="15.6" VerticalAlignment="Center" />
-                            <TextBlock Text="Удалить" VerticalAlignment="Center" />
+                            <TextBlock x:Name="RemoveExceptionText" Text="Удалить" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
                 </Grid>
@@ -312,8 +313,7 @@
                                         Foreground="#AEBBD0"
                                         Content="🖉"
                                         Visibility="Collapsed"
-                                        Click="EditException_Click"
-                                        ToolTipService.ToolTip="Редактировать" />
+                                        Click="EditException_Click" />
                                 </Grid>
                             </DataTemplate>
                         </ListView.ItemTemplate>

@@ -33,20 +33,22 @@ internal sealed class CopyToastWindow : Window
     private const uint SwpFrameChanged = 0x0020;
     private const uint LwaAlpha = 0x2;
     private const byte WindowOpacity = 191;
+    private readonly LocalizationService _localization;
 
     /// <summary>
     /// RU: Создаёт безрамочное окно и применяет полупрозрачность через layered-window API Windows.
     /// EN: Creates a borderless window and applies translucency through the Windows layered-window API.
     /// </summary>
-    public CopyToastWindow()
+    public CopyToastWindow(LocalizationService localization)
     {
+        _localization = localization;
         Content = new Border
         {
             Background = new SolidColorBrush(ColorHelper.FromArgb(255, 48, 48, 48)),
             Padding = new Thickness(14, 8, 14, 8),
             Child = new TextBlock
             {
-                Text = "Скопировано!",
+                Text = _localization.GetString("Toast.Copied"),
                 FontSize = 16.8,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 Foreground = new SolidColorBrush(ColorHelper.FromArgb(255, 231, 236, 247)),
@@ -71,7 +73,7 @@ internal sealed class CopyToastWindow : Window
         SetWindowPos(windowHandle, IntPtr.Zero, 0, 0, 0, 0, SwpNoSize | SwpNoMove | SwpNoZOrder | SwpNoActivate | SwpFrameChanged);
         if (!SetLayeredWindowAttributes(windowHandle, 0, WindowOpacity, LwaAlpha))
         {
-            throw new System.ComponentModel.Win32Exception(System.Runtime.InteropServices.Marshal.GetLastWin32Error(), "Не удалось задать прозрачность окна подсказки.");
+            throw new System.ComponentModel.Win32Exception(System.Runtime.InteropServices.Marshal.GetLastWin32Error(), _localization.GetString("Errors.ToastOpacity"));
         }
     }
 
@@ -83,7 +85,7 @@ internal sealed class CopyToastWindow : Window
     {
         if (!GetCursorPos(out var cursorPosition))
         {
-            throw new System.ComponentModel.Win32Exception(System.Runtime.InteropServices.Marshal.GetLastWin32Error(), "Не удалось определить положение курсора.");
+            throw new System.ComponentModel.Win32Exception(System.Runtime.InteropServices.Marshal.GetLastWin32Error(), _localization.GetString("Errors.CursorPosition"));
         }
 
         var displayArea = DisplayArea.GetFromPoint(cursorPosition, DisplayAreaFallback.Nearest);

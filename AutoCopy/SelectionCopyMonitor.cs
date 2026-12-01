@@ -33,6 +33,7 @@ internal sealed class SelectionCopyMonitor : IDisposable
     private static readonly TimeSpan SelectionDelay = TimeSpan.FromMilliseconds(120);
 
     private readonly DispatcherQueue _dispatcherQueue;
+    private readonly LocalizationService _localization;
     private readonly HookProcedure _keyboardProcedure;
     private readonly HookProcedure _mouseProcedure;
     private IntPtr _keyboardHook;
@@ -45,16 +46,17 @@ internal sealed class SelectionCopyMonitor : IDisposable
     /// RU: Устанавливает клавиатурный и мышиный хуки; при частичной ошибке сразу снимает уже установленный хук.
     /// EN: Installs keyboard and mouse hooks, rolling back the first hook if installation of the second fails.
     /// </summary>
-    public SelectionCopyMonitor(DispatcherQueue dispatcherQueue)
+    public SelectionCopyMonitor(DispatcherQueue dispatcherQueue, LocalizationService localization)
     {
         _dispatcherQueue = dispatcherQueue;
+        _localization = localization;
         _keyboardProcedure = KeyboardHookCallback;
         _mouseProcedure = MouseHookCallback;
 
         _keyboardHook = SetWindowsHookEx(WhKeyboardLl, _keyboardProcedure, IntPtr.Zero, 0);
         if (_keyboardHook == IntPtr.Zero)
         {
-            throw new Win32Exception(Marshal.GetLastWin32Error(), "Не удалось установить клавиатурный хук.");
+            throw new Win32Exception(Marshal.GetLastWin32Error(), _localization.GetString("Errors.KeyboardHookInstall"));
         }
 
         _mouseHook = SetWindowsHookEx(WhMouseLl, _mouseProcedure, IntPtr.Zero, 0);
@@ -63,7 +65,7 @@ internal sealed class SelectionCopyMonitor : IDisposable
             var error = Marshal.GetLastWin32Error();
             UnhookWindowsHookEx(_keyboardHook);
             _keyboardHook = IntPtr.Zero;
-            throw new Win32Exception(error, "Не удалось установить хук мыши.");
+            throw new Win32Exception(error, _localization.GetString("Errors.MouseHookInstall"));
         }
     }
 
@@ -163,7 +165,7 @@ internal sealed class SelectionCopyMonitor : IDisposable
             }
             catch (COMException exception)
             {
-                CopyFailed?.Invoke($"Не удалось поместить выделенный текст в буфер обмена: {exception.Message}");
+                CopyFailed?.Invoke(_localization.GetString("Errors.ClipboardWrite", exception.Message));
             }
         });
     }

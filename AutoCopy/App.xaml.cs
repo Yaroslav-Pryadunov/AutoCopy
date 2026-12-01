@@ -24,6 +24,8 @@ namespace AutoCopy
     {
         private Window? _window;
 
+        internal LocalizationService Localization { get; }
+
         /// <summary>
         /// RU: Возвращает созданное главное окно и явно сообщает об ошибке, если запуск ещё не завершился.
         /// EN: Returns the created main window and explicitly fails if application startup has not created it yet.
@@ -37,6 +39,7 @@ namespace AutoCopy
         public App()
         {
             InitializeComponent();
+            Localization = new LocalizationService(System.IO.Path.Combine(AppContext.BaseDirectory, "Langs"));
         }
 
         /// <summary>

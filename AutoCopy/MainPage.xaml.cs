@@ -40,6 +40,7 @@ namespace AutoCopy
         private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
         private bool _isInitializingSettings = true;
         private readonly HashSet<ExceptionEntry> _observedExceptions = [];
+        private readonly LocalizationService _localization;
         private readonly DispatcherTimer _processCheckTimer;
         private readonly DispatcherTimer _copyToastTimer;
         private CopyToastWindow? _copyToastWindow;
@@ -63,6 +64,10 @@ namespace AutoCopy
         public MainPage()
         {
             InitializeComponent();
+            _localization = ((App)Application.Current).Localization;
+            LanguageSelector.ItemsSource = _localization.Languages;
+            LanguageSelector.DisplayMemberPath = nameof(LanguageOption.DisplayName);
+            LanguageSelector.SelectedValuePath = nameof(LanguageOption.Locale);
             Exceptions.CollectionChanged += Exceptions_CollectionChanged;
             LoadSettings();
 
@@ -121,6 +126,35 @@ namespace AutoCopy
             _copyToastWindow = null;
         }
 
+        private async void LanguageSelector_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_isInitializingSettings || LanguageSelector.SelectedValue is not string locale)
+            {
+                return;
+            }
+
+            _localization.SetLanguage(locale);
+            ApplyLocalization();
+            await SaveSettingsAsync();
+        }
+
+        private void ApplyLocalization()
+        {
+            LanguageTitleText.Text = _localization.GetString("Settings.Lang.Title");
+            LanguageDescriptionText.Text = _localization.GetString("Settings.Lang.Description");
+            AutostartTitleText.Text = _localization.GetString("Settings.Autostart.Title");
+            AutostartDescriptionText.Text = _localization.GetString("Settings.Autostart.Description");
+            SoundTitleText.Text = _localization.GetString("Settings.Sound.Title");
+            SoundDescriptionText.Text = _localization.GetString("Settings.Sound.Description");
+            BubbleTitleText.Text = _localization.GetString("Settings.Bubble.Title");
+            BubbleDescriptionText.Text = _localization.GetString("Settings.Bubble.Description");
+            SelectionCopyTitleText.Text = _localization.GetString("Settings.CopySelection.Title");
+            SelectionCopyDescriptionText.Text = _localization.GetString("Settings.CopySelection.Description");
+            ExceptionsTitleText.Text = _localization.GetString("Exceptions.Title");
+            AddExceptionText.Text = _localization.GetString("Exceptions.Add");
+            RemoveExceptionText.Text = _localization.GetString("Exceptions.Remove");
+        }
+
         /// <summary>
         /// RU: Включает или выключает монитор выделения; при ошибке установки хука возвращает переключатель в выключенное состояние.
         /// EN: Enables or disables selection monitoring; if hook installation fails, resets the toggle to off.
@@ -141,7 +175,7 @@ namespace AutoCopy
                 _isChangingSelectionCopyToggle = true;
                 SelectionCopyToggle.IsOn = false;
                 _isChangingSelectionCopyToggle = false;
-                await ShowSettingsErrorAsync($"Не удалось включить отслеживание выделения: {exception.Message}");
+                await ShowSettingsErrorAsync(_localization.GetString("Errors.SelectionMonitorStart", exception.Message));
             }
 
             await SaveSettingsAsync();
@@ -155,7 +189,7 @@ namespace AutoCopy
         {
             if (enabled && _selectionCopyMonitor is null)
             {
-                _selectionCopyMonitor = new SelectionCopyMonitor(DispatcherQueue);
+                _selectionCopyMonitor = new SelectionCopyMonitor(DispatcherQueue, _localization);
                 _selectionCopyMonitor.CopyFailed += SelectionCopyMonitor_CopyFailed;
                 _selectionCopyMonitor.CopyCompleted += SelectionCopyMonitor_CopyCompleted;
             }
@@ -195,14 +229,14 @@ namespace AutoCopy
                 try
                 {
                     CloseCopyToast();
-                    _copyToastWindow = new CopyToastWindow();
+                    _copyToastWindow = new CopyToastWindow(_localization);
                     _copyToastWindow.ShowAtCursor();
                     _copyToastTimer.Stop();
                     _copyToastTimer.Start();
                 }
                 catch (Win32Exception exception)
                 {
-                    await ShowSettingsErrorAsync($"Не удалось показать всплывающую подсказку: {exception.Message}");
+                    await ShowSettingsErrorAsync(_localization.GetString("Errors.ToastShow", exception.Message));
                 }
             }
         }
@@ -360,7 +394,7 @@ namespace AutoCopy
                     _isChangingSelectionCopyToggle = true;
                     SelectionCopyToggle.IsOn = false;
                     _isChangingSelectionCopyToggle = false;
-                    await ShowSettingsErrorAsync($"Не удалось включить отслеживание выделения: {exception.Message}");
+                    await ShowSettingsErrorAsync(_localization.GetString("Errors.SelectionMonitorStart", exception.Message));
                     await SaveSettingsAsync();
                 }
             }
@@ -393,15 +427,19 @@ namespace AutoCopy
                 {
                     var json = System.IO.File.ReadAllText(SettingsFilePath);
                     settings = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions)
-                        ?? throw new JsonException("Файл настроек содержит пустое значение.");
+                        ?? throw new JsonException(_localization.GetString("Errors.SettingsEmpty"));
                 }
                 catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException)
                 {
                     settings = new AppSettings();
                     _settingsCanBeSaved = false;
-                    _settingsLoadError = $"Не удалось загрузить файл настроек: {exception.Message}";
+                    _settingsLoadError = _localization.GetString("Errors.SettingsLoad", exception.Message);
                 }
             }
+
+            _localization.SetLanguage(settings.Language);
+            LanguageSelector.SelectedValue = _localization.CurrentLocale;
+            ApplyLocalization();
 
             AutostartToggle.IsOn = settings.Autostart;
             SoundToggle.IsOn = settings.Sound;
@@ -436,12 +474,13 @@ namespace AutoCopy
         {
             if (!_settingsCanBeSaved)
             {
-                await ShowSettingsErrorAsync(_settingsLoadError ?? "Сохранение настроек невозможно.");
+                await ShowSettingsErrorAsync(_settingsLoadError ?? _localization.GetString("Errors.SettingsCannotSave"));
                 return;
             }
 
             var settings = new AppSettings
             {
+                Language = _localization.CurrentLocale,
                 Autostart = AutostartToggle.IsOn,
                 Sound = SoundToggle.IsOn,
                 Bubble = BubbleToggle.IsOn,
@@ -462,7 +501,7 @@ namespace AutoCopy
             }
             catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException)
             {
-                await ShowSettingsErrorAsync($"Не удалось сохранить файл настроек «{SettingsFilePath}»: {exception.Message}");
+                await ShowSettingsErrorAsync(_localization.GetString("Errors.SettingsSave", SettingsFilePath, exception.Message));
             }
         }
 
@@ -474,9 +513,9 @@ namespace AutoCopy
         {
             var dialog = new ContentDialog
             {
-                Title = "Ошибка настроек",
+                Title = _localization.GetString("Dialog.SettingsError.Title"),
                 Content = message,
-                CloseButtonText = "ОК",
+                CloseButtonText = _localization.GetString("Dialog.Common.Ok"),
                 XamlRoot = XamlRoot
             };
             await dialog.ShowAsync();
@@ -568,7 +607,9 @@ namespace AutoCopy
         {
             if (sender is Grid itemGrid)
             {
-                itemGrid.Children.OfType<Button>().First().Visibility = Visibility.Visible;
+                var editButton = itemGrid.Children.OfType<Button>().First();
+                ToolTipService.SetToolTip(editButton, _localization.GetString("Exceptions.Edit"));
+                editButton.Visibility = Visibility.Visible;
             }
         }
 
@@ -747,6 +788,7 @@ namespace AutoCopy
     /// </summary>
     public sealed class AppSettings
     {
+        public string Language { get; set; } = LocalizationService.DefaultLocale;
         public bool Autostart { get; set; } = true;
         public bool Sound { get; set; } = true;
         public bool Bubble { get; set; } = true;

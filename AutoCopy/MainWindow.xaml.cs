@@ -58,6 +58,7 @@ namespace AutoCopy
         private const uint TpmReturnCommand = 0x100;
         private static readonly UIntPtr SubclassId = new(1);
 
+        private readonly LocalizationService _localization;
         private readonly IntPtr _windowHandle;
         private readonly IntPtr _trayIconHandle;
         private readonly SubclassProcedure _subclassProcedure;
@@ -70,6 +71,7 @@ namespace AutoCopy
         public MainWindow()
         {
             InitializeComponent();
+            _localization = ((App)Application.Current).Localization;
 
             ExtendsContentIntoTitleBar = true;
             SetTitleBar(AppTitleBar);
@@ -82,7 +84,7 @@ namespace AutoCopy
             _subclassProcedure = WindowSubclassProcedure;
             if (!SetWindowSubclass(_windowHandle, _subclassProcedure, SubclassId, UIntPtr.Zero))
             {
-                throw new Win32Exception(Marshal.GetLastWin32Error(), "Не удалось подключить системный трей.");
+                throw new Win32Exception(Marshal.GetLastWin32Error(), _localization.GetString("Errors.TrayConnect"));
             }
 
             var iconPath = System.IO.Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");
@@ -90,7 +92,7 @@ namespace AutoCopy
             if (_trayIconHandle == IntPtr.Zero)
             {
                 RemoveWindowSubclass(_windowHandle, _subclassProcedure, SubclassId);
-                throw new Win32Exception(Marshal.GetLastWin32Error(), "Не удалось загрузить иконку системного трея.");
+                throw new Win32Exception(Marshal.GetLastWin32Error(), _localization.GetString("Errors.TrayIconLoad"));
             }
 
             AddTrayIcon();
@@ -126,7 +128,7 @@ namespace AutoCopy
             {
                 DestroyIcon(_trayIconHandle);
                 RemoveWindowSubclass(_windowHandle, _subclassProcedure, SubclassId);
-                throw new Win32Exception(Marshal.GetLastWin32Error(), "Не удалось добавить иконку в системный трей.");
+                throw new Win32Exception(Marshal.GetLastWin32Error(), _localization.GetString("Errors.TrayIconAdd"));
             }
         }
 
@@ -178,7 +180,7 @@ namespace AutoCopy
             var menu = CreatePopupMenu();
             if (menu == IntPtr.Zero)
             {
-                throw new Win32Exception(Marshal.GetLastWin32Error(), "Не удалось создать меню системного трея.");
+                throw new Win32Exception(Marshal.GetLastWin32Error(), _localization.GetString("Errors.TrayMenuCreate"));
             }
 
             // RU: Шрифт и меню временные: оба GDI/Win32-ресурса освобождаются в finally после закрытия меню.
@@ -201,7 +203,7 @@ namespace AutoCopy
             if (menuFont == IntPtr.Zero)
             {
                 DestroyMenu(menu);
-                throw new Win32Exception(Marshal.GetLastWin32Error(), "Не удалось создать шрифт меню.");
+                throw new Win32Exception(Marshal.GetLastWin32Error(), _localization.GetString("Errors.TrayMenuFontCreate"));
             }
 
             try
@@ -211,7 +213,7 @@ namespace AutoCopy
 
                 if (!GetCursorPos(out var cursorPosition))
                 {
-                    throw new Win32Exception(Marshal.GetLastWin32Error(), "Не удалось определить положение курсора.");
+                    throw new Win32Exception(Marshal.GetLastWin32Error(), _localization.GetString("Errors.CursorPosition"));
                 }
 
                 SetForegroundWindow(_windowHandle);
@@ -260,7 +262,7 @@ namespace AutoCopy
             var itemPosition = GetMenuItemCount(menu);
             if (itemPosition < 0 || !InsertMenuItem(menu, (uint)itemPosition, true, ref menuItem))
             {
-                throw new Win32Exception(Marshal.GetLastWin32Error(), "Не удалось добавить команду в меню системного трея.");
+                throw new Win32Exception(Marshal.GetLastWin32Error(), _localization.GetString("Errors.TrayMenuItemAdd"));
             }
         }
 
@@ -350,12 +352,12 @@ namespace AutoCopy
         /// RU: Централизует подписи меню, чтобы измерение и отрисовка использовали одинаковый текст.
         /// EN: Centralizes menu labels so measurement and drawing always use identical text.
         /// </summary>
-        private static bool TryGetTrayMenuText(uint itemId, out string text)
+        private bool TryGetTrayMenuText(uint itemId, out string text)
         {
             text = itemId switch
             {
-                TrayMenuShow => "◉  Показать",
-                TrayMenuExit => "×  Закрыть приложение",
+                TrayMenuShow => _localization.GetString("Tray.Show"),
+                TrayMenuExit => _localization.GetString("Tray.Exit"),
                 _ => string.Empty
             };
             return text.Length > 0;
