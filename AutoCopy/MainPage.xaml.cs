@@ -10,6 +10,8 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Win32.SafeHandles;
+using Windows.Media.Core;
+using Windows.Media.Playback;
 using Windows.Storage.Pickers;
 using Windows.System;
 
@@ -35,6 +37,14 @@ namespace AutoCopy
         private bool _isInitializingSettings = true;
         private readonly HashSet<ExceptionEntry> _observedExceptions = [];
         private readonly DispatcherTimer _processCheckTimer;
+        private readonly DispatcherTimer _copyToastTimer;
+        private CopyToastWindow? _copyToastWindow;
+        private readonly MediaPlayer _copySoundPlayer = new()
+        {
+            Source = MediaSource.CreateFromUri(new Uri("ms-appx:///Assets/click.mp3"))
+        };
+        private SelectionCopyMonitor? _selectionCopyMonitor;
+        private bool _isChangingSelectionCopyToggle;
         private bool _isProcessCheckRunning;
         private bool _settingsCanBeSaved = true;
         private bool _createSettingsFile;
@@ -50,6 +60,8 @@ namespace AutoCopy
 
             _processCheckTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
             _processCheckTimer.Tick += ProcessCheckTimer_Tick;
+            _copyToastTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+            _copyToastTimer.Tick += CopyToastTimer_Tick;
             Loaded += MainPage_Loaded;
             Unloaded += MainPage_Unloaded;
         }
@@ -62,6 +74,97 @@ namespace AutoCopy
         private void MainPage_Unloaded(object sender, RoutedEventArgs e)
         {
             _processCheckTimer.Stop();
+            _copyToastTimer.Stop();
+            CloseCopyToast();
+            _selectionCopyMonitor?.Dispose();
+            _selectionCopyMonitor = null;
+        }
+
+        private void CopyToastTimer_Tick(object? sender, object e)
+        {
+            _copyToastTimer.Stop();
+            CloseCopyToast();
+        }
+
+        private void CloseCopyToast()
+        {
+            if (_copyToastWindow is null)
+            {
+                return;
+            }
+
+            _copyToastWindow.CloseToast();
+            _copyToastWindow = null;
+        }
+
+        private async void SelectionCopyToggle_Toggled(object sender, RoutedEventArgs e)
+        {
+            if (_isInitializingSettings || _isChangingSelectionCopyToggle)
+            {
+                return;
+            }
+
+            try
+            {
+                UpdateSelectionCopyMonitor(SelectionCopyToggle.IsOn);
+            }
+            catch (Win32Exception exception)
+            {
+                _isChangingSelectionCopyToggle = true;
+                SelectionCopyToggle.IsOn = false;
+                _isChangingSelectionCopyToggle = false;
+                await ShowSettingsErrorAsync($"Не удалось включить отслеживание выделения: {exception.Message}");
+            }
+
+            await SaveSettingsAsync();
+        }
+
+        private void UpdateSelectionCopyMonitor(bool enabled)
+        {
+            if (enabled && _selectionCopyMonitor is null)
+            {
+                _selectionCopyMonitor = new SelectionCopyMonitor(DispatcherQueue);
+                _selectionCopyMonitor.CopyFailed += SelectionCopyMonitor_CopyFailed;
+                _selectionCopyMonitor.CopyCompleted += SelectionCopyMonitor_CopyCompleted;
+            }
+            else if (!enabled && _selectionCopyMonitor is not null)
+            {
+                _selectionCopyMonitor.CopyFailed -= SelectionCopyMonitor_CopyFailed;
+                _selectionCopyMonitor.CopyCompleted -= SelectionCopyMonitor_CopyCompleted;
+                _selectionCopyMonitor.Dispose();
+                _selectionCopyMonitor = null;
+            }
+        }
+
+        private async void SelectionCopyMonitor_CopyFailed(string message)
+        {
+            await ShowSettingsErrorAsync(message);
+        }
+
+        private async void SelectionCopyMonitor_CopyCompleted()
+        {
+            if (SoundToggle.IsOn)
+            {
+                _copySoundPlayer.Pause();
+                _copySoundPlayer.Position = TimeSpan.Zero;
+                _copySoundPlayer.Play();
+            }
+
+            if (BubbleToggle.IsOn)
+            {
+                try
+                {
+                    CloseCopyToast();
+                    _copyToastWindow = new CopyToastWindow();
+                    _copyToastWindow.ShowAtCursor();
+                    _copyToastTimer.Stop();
+                    _copyToastTimer.Start();
+                }
+                catch (Win32Exception exception)
+                {
+                    await ShowSettingsErrorAsync($"Не удалось показать всплывающую подсказку: {exception.Message}");
+                }
+            }
         }
 
         private async Task RefreshProcessStatusesAsync()
@@ -178,6 +281,21 @@ namespace AutoCopy
         {
             _processCheckTimer.Start();
             await RefreshProcessStatusesAsync();
+            if (SelectionCopyToggle.IsOn)
+            {
+                try
+                {
+                    UpdateSelectionCopyMonitor(true);
+                }
+                catch (Win32Exception exception)
+                {
+                    _isChangingSelectionCopyToggle = true;
+                    SelectionCopyToggle.IsOn = false;
+                    _isChangingSelectionCopyToggle = false;
+                    await ShowSettingsErrorAsync($"Не удалось включить отслеживание выделения: {exception.Message}");
+                    await SaveSettingsAsync();
+                }
+            }
 
             if (_settingsLoadError is not null)
             {
@@ -216,6 +334,7 @@ namespace AutoCopy
             AutostartToggle.IsOn = settings.Autostart;
             SoundToggle.IsOn = settings.Sound;
             BubbleToggle.IsOn = settings.Bubble;
+            SelectionCopyToggle.IsOn = settings.CopySelection;
             Exceptions.Clear();
             foreach (var exclusion in settings.Exclusions ?? [])
             {
@@ -246,6 +365,7 @@ namespace AutoCopy
                 Autostart = AutostartToggle.IsOn,
                 Sound = SoundToggle.IsOn,
                 Bubble = BubbleToggle.IsOn,
+                CopySelection = SelectionCopyToggle.IsOn,
                 Exclusions = Exceptions.Select(entry => new ExclusionSetting
                 {
                     Name = entry.Name,
@@ -494,6 +614,7 @@ namespace AutoCopy
         public bool Autostart { get; set; } = true;
         public bool Sound { get; set; } = true;
         public bool Bubble { get; set; } = true;
+        public bool CopySelection { get; set; }
         public List<ExclusionSetting> Exclusions { get; set; } = [];
     }
 
