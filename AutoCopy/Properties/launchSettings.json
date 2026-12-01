@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "AutoCopy (Package)": {
+      "commandName": "MsixPackage"
+    },
+    "AutoCopy (Unpackaged)": {
+      "commandName": "Project"
+    }
+  }
+}
