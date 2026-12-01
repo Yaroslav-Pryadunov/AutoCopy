@@ -54,9 +54,21 @@ namespace AutoCopy
         private bool _isProcessCheckRunning;
         private bool _settingsCanBeSaved = true;
         private bool _createSettingsFile;
+        private int? _windowPositionX;
+        private int? _windowPositionY;
         private string? _settingsLoadError;
 
         public ObservableCollection<ExceptionEntry> Exceptions { get; } = [];
+
+        internal (int X, int Y)? SavedWindowPosition =>
+            _windowPositionX is int x && _windowPositionY is int y ? (x, y) : null;
+
+        internal async Task SaveWindowPositionAsync(int x, int y)
+        {
+            _windowPositionX = x;
+            _windowPositionY = y;
+            await SaveSettingsAsync();
+        }
 
         /// <summary>
         /// RU: Инициализирует страницу, загружает настройки и подключает таймеры и обработчики жизненного цикла.
@@ -93,7 +105,9 @@ namespace AutoCopy
         /// RU: Останавливает фоновые задачи и освобождает глобальные хуки при выгрузке страницы.
         /// EN: Stops background timers and releases global hooks when the page is unloaded.
         /// </summary>
-        private void MainPage_Unloaded(object sender, RoutedEventArgs e)
+        private void MainPage_Unloaded(object sender, RoutedEventArgs e) => Shutdown();
+
+        internal void Shutdown()
         {
             _processCheckTimer.Stop();
             _copyToastTimer.Stop();
@@ -167,19 +181,51 @@ namespace AutoCopy
                 return;
             }
 
+            await SetAutomaticCopyEnabledAsync(SelectionCopyToggle.IsOn, false);
+        }
+
+        /// <summary>
+        /// RU: Переключает автокопирование по глобальному хоткею и показывает подтверждение у текущего положения мыши.
+        /// EN: Toggles automatic copying from the global hotkey and shows confirmation at the current cursor position.
+        /// </summary>
+        public Task ToggleAutomaticCopyFromHotkeyAsync() =>
+            SetAutomaticCopyEnabledAsync(!SelectionCopyToggle.IsOn, true);
+
+        private async Task SetAutomaticCopyEnabledAsync(bool enabled, bool showStateToast)
+        {
+            SetSelectionCopyToggle(enabled);
             try
             {
-                UpdateSelectionCopyMonitor(SelectionCopyToggle.IsOn);
+                UpdateSelectionCopyMonitor(enabled);
             }
             catch (Win32Exception exception)
             {
-                _isChangingSelectionCopyToggle = true;
-                SelectionCopyToggle.IsOn = false;
-                _isChangingSelectionCopyToggle = false;
+                SetSelectionCopyToggle(false);
                 await ShowSettingsErrorAsync(_localization.GetString("Errors.SelectionMonitorStart", exception.Message));
+                await SaveSettingsAsync();
+                return;
+            }
+
+            if (showStateToast)
+            {
+                var toastKey = enabled ? "Toast.Enabled" : "Toast.Disabled";
+                await ShowToastAsync(_localization.GetString(toastKey));
             }
 
             await SaveSettingsAsync();
+        }
+
+        private void SetSelectionCopyToggle(bool isOn)
+        {
+            _isChangingSelectionCopyToggle = true;
+            try
+            {
+                SelectionCopyToggle.IsOn = isOn;
+            }
+            finally
+            {
+                _isChangingSelectionCopyToggle = false;
+            }
         }
 
         /// <summary>
@@ -227,18 +273,23 @@ namespace AutoCopy
 
             if (BubbleToggle.IsOn)
             {
-                try
-                {
-                    CloseCopyToast();
-                    _copyToastWindow = new CopyToastWindow(_localization);
-                    _copyToastWindow.ShowAtCursor();
-                    _copyToastTimer.Stop();
-                    _copyToastTimer.Start();
-                }
-                catch (Win32Exception exception)
-                {
-                    await ShowSettingsErrorAsync(_localization.GetString("Errors.ToastShow", exception.Message));
-                }
+                await ShowToastAsync(_localization.GetString("Toast.Copied"));
+            }
+        }
+
+        private async Task ShowToastAsync(string text)
+        {
+            try
+            {
+                CloseCopyToast();
+                _copyToastWindow = new CopyToastWindow(_localization, text);
+                _copyToastWindow.ShowAtCursor();
+                _copyToastTimer.Stop();
+                _copyToastTimer.Start();
+            }
+            catch (Win32Exception exception)
+            {
+                await ShowSettingsErrorAsync(_localization.GetString("Errors.ToastShow", exception.Message));
             }
         }
 
@@ -437,6 +488,13 @@ namespace AutoCopy
             {
                 await SaveSettingsAsync();
             }
+
+            if (((App)Application.Current).MainWindow is MainWindow mainWindow &&
+                mainWindow.HotkeyRegistrationError is { } hotkeyError)
+            {
+                mainWindow.HotkeyRegistrationError = null;
+                await ShowSettingsErrorAsync(_localization.GetString("Errors.HotkeyRegister", hotkeyError.Message));
+            }
         }
 
         /// <summary>
@@ -467,6 +525,8 @@ namespace AutoCopy
                 }
             }
 
+            _windowPositionX = settings.WindowPositionX;
+            _windowPositionY = settings.WindowPositionY;
             _localization.SetLanguage(settings.Language);
             LanguageSelector.SelectedValue = _localization.CurrentLocale;
             ApplyLocalization();
@@ -515,6 +575,8 @@ namespace AutoCopy
                 Sound = SoundToggle.IsOn,
                 Bubble = BubbleToggle.IsOn,
                 CopySelection = SelectionCopyToggle.IsOn,
+                WindowPositionX = _windowPositionX,
+                WindowPositionY = _windowPositionY,
                 Exclusions = Exceptions.Select(entry => new ExclusionSetting
                 {
                     Name = entry.Name,
@@ -823,6 +885,8 @@ namespace AutoCopy
         public bool Sound { get; set; } = true;
         public bool Bubble { get; set; } = true;
         public bool CopySelection { get; set; }
+        public int? WindowPositionX { get; set; }
+        public int? WindowPositionY { get; set; }
         public List<ExclusionSetting> Exclusions { get; set; } = [];
     }
 

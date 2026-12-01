@@ -1,8 +1,5 @@
-using Microsoft.UI;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Media;
 using System.Runtime.InteropServices;
 using Windows.Graphics;
 
@@ -12,12 +9,13 @@ namespace AutoCopy;
 /// RU: Небольшое отдельное окно подтверждения копирования, отображаемое поверх остальных окон.
 /// EN: A small standalone copy-confirmation window shown above other windows.
 /// </summary>
-internal sealed class CopyToastWindow : Window
+internal sealed partial class CopyToastWindow : Window
 {
-    // RU: Размеры окна задаются в пикселях и используются также при ограничении позиции рабочей областью.
-    // EN: Pixel dimensions are also used to keep the toast inside the monitor work area.
-    private const int ToastWidth = 160;
-    private const int ToastHeight = 44;
+    // RU: Минимальная ширина сохраняет компактный вид коротких сообщений; длинные измеряются по содержимому.
+    // EN: A minimum width keeps short messages compact; longer messages are sized to their content.
+    private const int MinimumToastWidth = 160;
+    private const int HorizontalPadding = 28;
+    private const int VerticalPadding = 28;
     private const int GwlStyle = -16;
     private const int GwlExStyle = -20;
     private const long WsBorder = 0x00800000;
@@ -34,27 +32,24 @@ internal sealed class CopyToastWindow : Window
     private const uint LwaAlpha = 0x2;
     private const byte WindowOpacity = 191;
     private readonly LocalizationService _localization;
+    private readonly int _toastWidth;
+    private readonly int _toastHeight;
 
     /// <summary>
     /// RU: Создаёт безрамочное окно и применяет полупрозрачность через layered-window API Windows.
     /// EN: Creates a borderless window and applies translucency through the Windows layered-window API.
     /// </summary>
-    public CopyToastWindow(LocalizationService localization)
+    internal CopyToastWindow(LocalizationService localization, string text)
     {
+        InitializeComponent();
         _localization = localization;
-        Content = new Border
-        {
-            Background = new SolidColorBrush(ColorHelper.FromArgb(255, 48, 48, 48)),
-            Padding = new Thickness(14, 8, 14, 8),
-            Child = new TextBlock
-            {
-                Text = _localization.GetString("Toast.Copied"),
-                FontSize = 16.8,
-                FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-                Foreground = new SolidColorBrush(ColorHelper.FromArgb(255, 231, 236, 247)),
-                VerticalAlignment = VerticalAlignment.Center
-            }
-        };
+        ToastText.Text = text;
+        ToastText.Measure(new Windows.Foundation.Size(double.PositiveInfinity, double.PositiveInfinity));
+        var contentWidth = Math.Max(
+            (int)Math.Ceiling(ToastText.DesiredSize.Width),
+            MinimumToastWidth - HorizontalPadding);
+        _toastWidth = contentWidth + HorizontalPadding;
+        _toastHeight = (int)Math.Ceiling(ToastText.DesiredSize.Height) + VerticalPadding;
 
         var presenter = OverlappedPresenter.Create();
         presenter.SetBorderAndTitleBar(false, false);
@@ -63,9 +58,13 @@ internal sealed class CopyToastWindow : Window
         presenter.IsMinimizable = false;
         presenter.IsAlwaysOnTop = true;
         AppWindow.SetPresenter(presenter);
-        AppWindow.Resize(new SizeInt32(ToastWidth, ToastHeight));
 
         var windowHandle = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        var dpiScale = GetDpiForWindow(windowHandle) / 96d;
+        _toastWidth = (int)Math.Ceiling(_toastWidth * dpiScale);
+        _toastHeight = (int)Math.Ceiling(_toastHeight * dpiScale);
+        AppWindow.Resize(new SizeInt32(_toastWidth, _toastHeight));
+
         var windowStyle = GetWindowLongPtr(windowHandle, GwlStyle).ToInt64();
         SetWindowLongPtr(windowHandle, GwlStyle, new IntPtr(windowStyle & ~(WsBorder | WsDialogFrame | WsThickFrame)));
         var extendedStyle = GetWindowLongPtr(windowHandle, GwlExStyle).ToInt64();
@@ -90,8 +89,8 @@ internal sealed class CopyToastWindow : Window
 
         var displayArea = DisplayArea.GetFromPoint(cursorPosition, DisplayAreaFallback.Nearest);
         var workArea = displayArea.WorkArea;
-        var x = Math.Clamp(cursorPosition.X + 16, workArea.X, workArea.X + workArea.Width - ToastWidth);
-        var y = Math.Clamp(cursorPosition.Y + 16, workArea.Y, workArea.Y + workArea.Height - ToastHeight);
+        var x = Math.Clamp(cursorPosition.X + 16, workArea.X, workArea.X + workArea.Width - _toastWidth);
+        var y = Math.Clamp(cursorPosition.Y + 16, workArea.Y, workArea.Y + workArea.Height - _toastHeight);
         AppWindow.Move(new PointInt32(x, y));
         AppWindow.Show(activateWindow: false);
     }
@@ -128,4 +127,7 @@ internal sealed class CopyToastWindow : Window
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetCursorPos(out PointInt32 point);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetDpiForWindow(IntPtr windowHandle);
 }

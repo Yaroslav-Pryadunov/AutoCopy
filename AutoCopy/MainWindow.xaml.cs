@@ -35,6 +35,14 @@ namespace AutoCopy
         private const uint WmRButtonUp = 0x0205;
         private const uint WmLButtonDblClk = 0x0203;
         private const uint WmNcDestroy = 0x0082;
+        // RU: Глобальная комбинация Ctrl+Alt+C переключает автокопирование, даже когда его монитор отключён.
+        // EN: The global Ctrl+Alt+C shortcut toggles automatic copying even while its monitor is disabled.
+        private const uint WmHotkey = 0x0312;
+        private const int AutomaticCopyHotkeyId = 0xAC01;
+        private const uint ModAlt = 0x0001;
+        private const uint ModControl = 0x0002;
+        private const uint ModNoRepeat = 0x4000;
+        private const uint VkC = 0x43;
         // RU: Параметры owner-draw меню и форматирования; измерение текста определяет ширину по содержимому.
         // EN: Owner-draw and layout settings; measuring text lets the menu width follow its content.
         private const uint MfOwnerDraw = 0x100;
@@ -63,6 +71,9 @@ namespace AutoCopy
         private readonly IntPtr _trayIconHandle;
         private readonly SubclassProcedure _subclassProcedure;
         private bool _isExiting;
+        private bool _automaticCopyHotkeyRegistered;
+
+        public Win32Exception? HotkeyRegistrationError { get; set; }
 
         /// <summary>
         /// RU: Настраивает окно, подключает Win32 subclass для сообщений трея и создаёт страницу приложения.
@@ -79,6 +90,7 @@ namespace AutoCopy
             AppWindow.SetIcon("Assets/AppIcon.ico");
             AppWindow.Resize(new SizeInt32(504, 506));
             AppWindow.Closing += AppWindow_Closing;
+            AppWindow.Changed += AppWindow_Changed;
 
             _windowHandle = WinRT.Interop.WindowNative.GetWindowHandle(this);
             _subclassProcedure = WindowSubclassProcedure;
@@ -96,7 +108,54 @@ namespace AutoCopy
             }
 
             AddTrayIcon();
+            // RU: Конфликт хоткея не блокирует запуск приложения, но сохраняется для сообщения после загрузки интерфейса.
+            // EN: A hotkey conflict does not block startup; it is retained for a warning after the UI loads.
+            if (RegisterHotKey(_windowHandle, AutomaticCopyHotkeyId, ModControl | ModAlt | ModNoRepeat, VkC))
+            {
+                _automaticCopyHotkeyRegistered = true;
+            }
+            else
+            {
+                HotkeyRegistrationError = new Win32Exception(Marshal.GetLastWin32Error());
+            }
+
             RootFrame.Navigate(typeof(MainPage));
+            RestoreMainWindowPosition();
+        }
+
+        private void RestoreMainWindowPosition()
+        {
+            if (RootFrame.Content is not MainPage mainPage || mainPage.SavedWindowPosition is not { } position)
+            {
+                return;
+            }
+
+            var savedPoint = new PointInt32(position.X, position.Y);
+            var workArea = DisplayArea.GetFromPoint(savedPoint, DisplayAreaFallback.Nearest).WorkArea;
+            var windowSize = AppWindow.Size;
+            var maxX = Math.Max(workArea.X, workArea.X + workArea.Width - windowSize.Width);
+            var maxY = Math.Max(workArea.Y, workArea.Y + workArea.Height - windowSize.Height);
+            var x = Math.Clamp(position.X, workArea.X, maxX);
+            var y = Math.Clamp(position.Y, workArea.Y, maxY);
+            AppWindow.Move(new PointInt32(x, y));
+        }
+
+        private async Task SaveMainWindowPositionAsync()
+        {
+            if (RootFrame.Content is MainPage mainPage)
+            {
+                var position = AppWindow.Position;
+                await mainPage.SaveWindowPositionAsync(position.X, position.Y);
+            }
+        }
+
+        private async void AppWindow_Changed(AppWindow sender, AppWindowChangedEventArgs args)
+        {
+            if (args.DidPresenterChange && sender.Presenter is OverlappedPresenter presenter &&
+                presenter.State == OverlappedPresenterState.Minimized)
+            {
+                await SaveMainWindowPositionAsync();
+            }
         }
 
         /// <summary>
@@ -138,6 +197,16 @@ namespace AutoCopy
         /// </summary>
         private IntPtr WindowSubclassProcedure(IntPtr windowHandle, uint message, UIntPtr wParam, IntPtr lParam, UIntPtr subclassId, UIntPtr referenceData)
         {
+            if (message == WmHotkey && wParam.ToUInt32() == AutomaticCopyHotkeyId)
+            {
+                if (RootFrame.Content is MainPage mainPage)
+                {
+                    _ = mainPage.ToggleAutomaticCopyFromHotkeyAsync();
+                }
+
+                return IntPtr.Zero;
+            }
+
             if (message == WmMeasureItem && MeasureTrayMenuItem(lParam))
             {
                 return new IntPtr(1);
@@ -165,6 +234,7 @@ namespace AutoCopy
             }
             else if (message == WmNcDestroy)
             {
+                UnregisterAutomaticCopyHotkey();
                 RemoveWindowSubclass(windowHandle, _subclassProcedure, SubclassId);
             }
 
@@ -367,7 +437,7 @@ namespace AutoCopy
         /// RU: Перехватывает обычное закрытие крестиком и скрывает окно; явный выход из меню разрешает завершение.
         /// EN: Converts a normal close into hiding the window; an explicit tray Exit allows shutdown.
         /// </summary>
-        private void AppWindow_Closing(AppWindow sender, AppWindowClosingEventArgs args)
+        private async void AppWindow_Closing(AppWindow sender, AppWindowClosingEventArgs args)
         {
             if (_isExiting)
             {
@@ -375,6 +445,7 @@ namespace AutoCopy
             }
 
             args.Cancel = true;
+            await SaveMainWindowPositionAsync();
             AppWindow.Hide();
         }
 
@@ -392,7 +463,7 @@ namespace AutoCopy
         /// RU: Удаляет иконку трея, снимает subclass и завершает приложение ровно один раз.
         /// EN: Removes the tray icon, unregisters the subclass, and exits the application exactly once.
         /// </summary>
-        private void ExitApplication()
+        private async void ExitApplication()
         {
             if (_isExiting)
             {
@@ -400,6 +471,13 @@ namespace AutoCopy
             }
 
             _isExiting = true;
+            UnregisterAutomaticCopyHotkey();
+            await SaveMainWindowPositionAsync();
+            if (RootFrame.Content is MainPage mainPage)
+            {
+                mainPage.Shutdown();
+            }
+
             var trayIconData = new NotifyIconData
             {
                 Size = (uint)Marshal.SizeOf<NotifyIconData>(),
@@ -408,8 +486,23 @@ namespace AutoCopy
             };
             Shell_NotifyIcon(NimDelete, ref trayIconData);
             DestroyIcon(_trayIconHandle);
-            RemoveWindowSubclass(_windowHandle, _subclassProcedure, SubclassId);
+            Close();
             Application.Current.Exit();
+        }
+
+        /// <summary>
+        /// RU: Освобождает зарегистрированную глобальную комбинацию при закрытии окна.
+        /// EN: Releases the registered global shortcut when the window is destroyed.
+        /// </summary>
+        private void UnregisterAutomaticCopyHotkey()
+        {
+            if (!_automaticCopyHotkeyRegistered)
+            {
+                return;
+            }
+
+            UnregisterHotKey(_windowHandle, AutomaticCopyHotkeyId);
+            _automaticCopyHotkeyRegistered = false;
         }
 
         // RU: Win32-структуры ниже должны сохранять нативный порядок и выравнивание полей.
@@ -520,6 +613,14 @@ namespace AutoCopy
         [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         private static extern bool Shell_NotifyIcon(uint message, ref NotifyIconData data);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool RegisterHotKey(IntPtr windowHandle, int id, uint modifiers, uint virtualKey);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool UnregisterHotKey(IntPtr windowHandle, int id);
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         private static extern IntPtr LoadImage(IntPtr instance, string name, uint type, int desiredWidth, int desiredHeight, uint loadOptions);

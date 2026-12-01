@@ -12,7 +12,7 @@
     "Settings.Sound.Description": "Воспроизведение звука при завершении копирования",
     "Settings.Bubble.Title": "Всплывающая подсказка",
     "Settings.Bubble.Description": "Отображение подсказки «Скопировано!» возле курсора",
-    "Settings.CopySelection.Title": "Копировать выделенный текст",
+    "Settings.CopySelection.Title": "Автоматическое копирование [Ctrl+Alt+C]",
     "Settings.CopySelection.Description": "Копирование выделения мышью, клавишей Shift или сочетанием Ctrl+A",
 
     "Exceptions.Title": "Исключения",
@@ -21,14 +21,17 @@
     "Exceptions.Edit": "Редактировать",
 
     "Toast.Copied": "Скопировано!",
+    "Toast.Enabled": "Автоматическое копирование включено!",
+    "Toast.Disabled": "Автоматическое копирование выключено!",
 
-    "Tray.Show": "◉  Показать",
-    "Tray.Exit": "×  Закрыть приложение",
+    "Tray.Show": "👁  Показать",
+    "Tray.Exit": "❌  Закрыть приложение",
 
     "Dialog.SettingsError.Title": "Ошибка настроек",
     "Dialog.Common.Ok": "ОК",
 
     "Errors.SelectionMonitorStart": "Не удалось включить отслеживание выделения: {0}",
+    "Errors.HotkeyRegister": "Не удалось зарегистрировать глобальную комбинацию Ctrl+Alt+C: {0}",
     "Errors.ToastShow": "Не удалось показать всплывающую подсказку: {0}",
     "Errors.ClipboardWrite": "Не удалось поместить выделенный текст в буфер обмена: {0}",
     "Errors.SettingsEmpty": "Файл настроек содержит пустое значение.",
